@@ -1,0 +1,99 @@
+# ShopStream
+## Design Report – Distributed E-Commerce Platform
+
+### 1. Introduction
+
+ShopStream is a distributed e-commerce application developed using Spring Boot and a microservices architecture. The purpose of the project was to create an application where the main functionalities are separated into independent services instead of being handled by one large application.
+
+The system includes product management, order processing, shopping cart management, product search and notifications. In addition to these business functionalities, several infrastructure services are used to handle service discovery, centralized configuration and communication between the different components.
+
+The main technologies used during development were Java 21, Spring Boot, Spring Cloud, Apache Kafka, MySQL, Elasticsearch, Redis and Docker.
+
+### 2. System Architecture
+
+The application consists of five business services and three infrastructure services. Each business service has its own responsibility and manages its own data. Communication between services is handled through HTTP requests when an immediate response is needed, or through Kafka events when the operation can be processed asynchronously.
+
+The Product Service is responsible for managing product information and stock quantities. It provides the endpoints for working with products and handles stock reservation requests received through Kafka.
+
+The Order Service handles order creation and stores the current status of each order. When a new order is submitted, it initially receives a pending status. The service later updates this status based on the result of the stock reservation process.
+
+The Cart Service manages users' shopping carts. It stores cart information in Redis and communicates with the Order Service when a user checks out.
+
+The Search Service provides product search functionality using Elasticsearch. It maintains a separate search index that is updated when product information changes.
+
+The Notification Service listens to order and inventory events and logs notification messages when an order reaches its final status.
+
+The remaining three services provide infrastructure functionality. The Discovery Server uses Eureka to allow services to register themselves and discover other services. The Config Server provides centralized application configuration. Finally, the API Gateway serves as the main entry point for incoming requests and forwards them to the appropriate business service.
+
+The API Gateway exposes the routes for products, orders, carts and search. The other services communicate through the internal Docker Compose network, so they do not need to expose their ports directly to the host machine.
+
+### 3. Data Management
+
+Different storage technologies are used depending on the requirements of each service. Product and order information is stored in MySQL, with separate databases for the corresponding services.
+
+This follows the database-per-service approach. Each service is responsible for its own data, and other services do not directly access its database. Instead, they communicate through the available APIs or asynchronous events.
+
+Redis is used by the Cart Service to store shopping cart information. Since cart data is accessed frequently and does not necessarily need to be stored permanently, Redis is a suitable choice. The Product Service also uses caching for product lookups, which helps reduce repeated database requests.
+
+Elasticsearch is used by the Search Service to provide more flexible product searching. Instead of querying the Product Service database directly, the Search Service maintains its own index using product events.
+
+### 4. Asynchronous Communication with Kafka
+
+Apache Kafka is one of the main components of the application. It is used to handle communication between services without requiring every operation to happen immediately.
+
+When a customer creates an order, the Order Service saves it with a pending status and publishes an event to the `order-events` topic. The Product Service listens to this topic and checks whether enough stock is available for the requested product.
+
+If the stock is available, the Product Service reserves the requested quantity and publishes a successful result to the `inventory-events` topic. If there is not enough stock, it publishes a rejection event instead.
+
+The Order Service listens for these inventory events and updates the order accordingly. The final status becomes either `CONFIRMED` or `REJECTED`. The Notification Service also listens to order and inventory events and logs notification messages based on the results.
+
+An important part of this implementation is idempotent stock reservation. Since Kafka messages can potentially be delivered more than once, the same reservation request should not reduce the available stock multiple times. The implementation therefore includes handling to prevent duplicate reservations.
+
+The Kafka setup uses three topics: `order-events`, `inventory-events` and `product-events`. Each topic is configured with three partitions.
+
+### 5. Product Search and Shopping Cart Checkout
+
+The Search Service receives product change events and uses them to maintain the Elasticsearch product index. This allows product information to be searched without sending every search request to the Product Service.
+
+The search functionality supports text-based searches and filtering by category and price range. It also supports pagination, making it easier to retrieve results in smaller groups.
+
+The Cart Service provides the main shopping cart operations, including retrieving a cart, adding products, changing quantities, removing items and clearing the cart. Cart information is stored in Redis with a time-to-live setting.
+
+The checkout process connects the Cart Service with the Order Service. When checkout is requested, the cart contents are sent to the Order Service to create an order. The cart is cleared only after the order request has been accepted. This prevents the cart from being immediately emptied if the checkout request fails.
+
+### 6. Spring Cloud Infrastructure
+
+Spring Cloud components are used to make communication and configuration between services easier to manage.
+
+Eureka provides service discovery. Each service registers itself with the Discovery Server, allowing other components to locate it by its service name instead of relying on fixed addresses.
+
+The Config Server provides centralized configuration for the application. This makes it possible to keep shared and service-specific settings in one place rather than maintaining every setting separately in each service.
+
+OpenFeign is used for HTTP communication between services where synchronous requests are needed. This includes communication between the Order Service and Product Service, as well as between the Cart Service and Order Service.
+
+The API Gateway routes incoming requests to the appropriate service using service discovery and load-balanced service names. A global gateway filter also adds an `X-Request-Id` header to incoming requests and logs the identifier. This helps identify and follow requests when investigating application logs.
+
+Docker Compose is used to run the services and their supporting infrastructure together. Only the API Gateway needs to expose a port to the host machine, while the other components communicate through the internal Docker network.
+
+### 7. Testing and Verification
+
+The application was started using Docker Compose and tested through the API Gateway. A PowerShell smoke-test script was created to check the main order processing and stock reservation functionality.
+
+Two important scenarios were tested. In the first scenario, an order was created for two units of a product with an initial stock of ten. The order was successfully confirmed, and the stock decreased to eight.
+
+The second scenario tested what happens when there is not enough stock available. An order was submitted when only one unit remained, but the requested quantity exceeded the available stock. The order was correctly rejected, and the stock remained unchanged.
+
+These tests verified the communication between the Order Service and Product Service through Kafka, including the stock reservation result and the final order status.
+
+The checks were end-to-end smoke tests of the running application rather than a comprehensive automated unit-test suite.
+
+### 8. Conclusion
+
+During this project, I implemented a distributed e-commerce application using several independent Spring Boot services. The different services handle separate parts of the application, while Kafka is used for asynchronous communication and order processing.
+
+MySQL, Redis and Elasticsearch are used for different data management requirements, while Spring Cloud provides service discovery, centralized configuration and API routing.
+
+The project demonstrates how multiple services and technologies can work together as one application. It also provided practical experience with microservices, event-driven communication, Docker-based deployment and distributed application design.
+
+**Project:** ShopStream  
+**Technologies:** Java 21, Spring Boot, Spring Cloud, Apache Kafka, MySQL, Elasticsearch, Redis and Docker
