@@ -1,0 +1,19 @@
+server:
+  port: ${SERVER_PORT:8081}
+spring:
+  datasource:
+    url: jdbc:mysql://product-db:3306/product_db
+    username: ${DB_USERNAME:shopstream}
+    password: ${SPRING_DATASOURCE_PASSWORD:shopstream123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+  cache:
+    type: redis
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password: ${REDIS_PASSWORD:shopstreamRedis123}

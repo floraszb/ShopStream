@@ -1,0 +1,12 @@
+server:
+  port: ${SERVER_PORT:8082}
+spring:
+  datasource:
+    url: jdbc:mysql://order-db:3306/order_db
+    username: ${DB_USERNAME:shopstream}
+    password: ${SPRING_DATASOURCE_PASSWORD:shopstream123}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false

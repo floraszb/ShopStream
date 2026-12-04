@@ -1,0 +1,210 @@
+services:
+  product-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: product_db
+      MYSQL_USER: shopstream
+      MYSQL_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+    volumes: [product-db-data:/var/lib/mysql]
+    networks: [shopstream-network]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  order-db:
+    image: mysql:8.0
+    environment:
+      MYSQL_DATABASE: order_db
+      MYSQL_USER: shopstream
+      MYSQL_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+    volumes: [order-db-data:/var/lib/mysql]
+    networks: [shopstream-network]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-root123}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-shopstreamRedis123}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-shopstreamRedis123}
+    volumes: [redis-data:/data]
+    networks: [shopstream-network]
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: apache/kafka:3.9.1
+    hostname: kafka
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+    volumes: [kafka-data:/var/lib/kafka/data]
+    networks: [shopstream-network]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.18.8
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    mem_limit: 1g
+    volumes: [elasticsearch-data:/usr/share/elasticsearch/data]
+    networks: [shopstream-network]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  discovery-server:
+    build: {context: ./discovery-server, dockerfile: Dockerfile}
+    environment: {SERVER_PORT: 8761}
+    depends_on: [kafka]
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  config-server:
+    build: {context: ./config-server, dockerfile: Dockerfile}
+    environment: {SERVER_PORT: 8888}
+    volumes: ["./config-repo:/config:ro"]
+    depends_on: [discovery-server]
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  product-service:
+    build: {context: ./product-service, dockerfile: Dockerfile}
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://product-db:3306/product_db
+      SPRING_DATASOURCE_USERNAME: shopstream
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      DB_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-shopstreamRedis123}
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      product-db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  order-service:
+    build: {context: ./order-service, dockerfile: Dockerfile}
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:mysql://order-db:3306/order_db
+      SPRING_DATASOURCE_USERNAME: shopstream
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      DB_PASSWORD: ${DB_PASSWORD:-shopstream123}
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      order-db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      product-service: {condition: service_started}
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  notification-service:
+    build: {context: ./notification-service, dockerfile: Dockerfile}
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      kafka: {condition: service_healthy}
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  search-service:
+    build: {context: ./search-service, dockerfile: Dockerfile}
+    environment:
+      SERVER_PORT: 8084
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  cart-service:
+    build: {context: ./cart-service, dockerfile: Dockerfile}
+    environment:
+      SERVER_PORT: 8085
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-shopstreamRedis123}
+      CONFIG_SERVER_URL: http://config-server:8888
+    depends_on:
+      redis: {condition: service_healthy}
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+      order-service: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+  api-gateway:
+    build: {context: ./api-gateway, dockerfile: Dockerfile}
+    environment:
+      SERVER_PORT: 8080
+      CONFIG_SERVER_URL: http://config-server:8888
+    ports: ["8080:8080"]
+    depends_on:
+      discovery-server: {condition: service_started}
+      config-server: {condition: service_started}
+      product-service: {condition: service_started}
+      order-service: {condition: service_started}
+      cart-service: {condition: service_started}
+      search-service: {condition: service_started}
+    networks: [shopstream-network]
+    restart: unless-stopped
+
+volumes:
+  product-db-data:
+  order-db-data:
+  kafka-data:
+  elasticsearch-data:
+  redis-data:
+
+networks:
+  shopstream-network:
+    driver: bridge
