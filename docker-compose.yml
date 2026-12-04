@@ -1,0 +1,45 @@
+services:
+  product-db:
+    image: mysql:8.0
+    container_name: shopstream-product-db
+    environment:
+      MYSQL_DATABASE: product_db
+      MYSQL_USER: shopstream
+      MYSQL_PASSWORD: shopstream123
+      MYSQL_ROOT_PASSWORD: root123
+    volumes:
+      - product-db-data:/var/lib/mysql
+    networks:
+      - shopstream-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+    container_name: shopstream-product-service
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:mysql://product-db:3306/product_db
+      SPRING_DATASOURCE_USERNAME: shopstream
+      SPRING_DATASOURCE_PASSWORD: shopstream123
+    ports:
+      - "8081:8081"
+    depends_on:
+      product-db:
+        condition: service_healthy
+    networks:
+      - shopstream-network
+    restart: unless-stopped
+
+volumes:
+  product-db-data:
+
+networks:
+  shopstream-network:
+    driver: bridge
