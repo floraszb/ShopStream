@@ -7,7 +7,6 @@ import java.math.BigDecimal;
 @Entity
 @Table(name = "products")
 public class Product {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,8 +33,7 @@ public class Product {
     @Column(nullable = false)
     private Integer stock;
 
-    public Product() {
-    }
+    public Product() {}
 
     public Product(String name, String description, String category,
                    BigDecimal price, Integer stock) {

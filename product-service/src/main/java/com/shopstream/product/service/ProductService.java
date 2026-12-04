@@ -5,13 +5,11 @@ import com.shopstream.product.model.Product;
 import com.shopstream.product.repository.ProductRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
 
 @Service
 @Transactional
 public class ProductService {
-
     private final ProductRepository repository;
 
     public ProductService(ProductRepository repository) {
@@ -19,14 +17,8 @@ public class ProductService {
     }
 
     public Product create(ProductRequest request) {
-        Product product = new Product(
-            request.name(),
-            request.description(),
-            request.category(),
-            request.price(),
-            request.stock()
-        );
-        return repository.save(product);
+        return repository.save(new Product(request.name(), request.description(),
+            request.category(), request.price(), request.stock()));
     }
 
     @Transactional(readOnly = true)
@@ -51,8 +43,7 @@ public class ProductService {
     }
 
     public void delete(Long id) {
-        Product product = findById(id);
-        repository.delete(product);
+        repository.delete(findById(id));
     }
 
     public static class ProductNotFoundException extends RuntimeException {
