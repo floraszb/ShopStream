@@ -37,8 +37,50 @@ services:
       - shopstream-network
     restart: unless-stopped
 
+  order-db:
+    image: mysql:8.0
+    container_name: shopstream-order-db
+    environment:
+      MYSQL_DATABASE: order_db
+      MYSQL_USER: shopstream
+      MYSQL_PASSWORD: shopstream123
+      MYSQL_ROOT_PASSWORD: root123
+    volumes:
+      - order-db-data:/var/lib/mysql
+    networks:
+      - shopstream-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+    container_name: shopstream-order-service
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:mysql://order-db:3306/order_db
+      SPRING_DATASOURCE_USERNAME: shopstream
+      SPRING_DATASOURCE_PASSWORD: shopstream123
+      PRODUCT_SERVICE_URL: http://product-service:8081
+    ports:
+      - "8082:8082"
+    depends_on:
+      order-db:
+        condition: service_healthy
+      product-service:
+        condition: service_started
+    networks:
+      - shopstream-network
+    restart: unless-stopped
+
 volumes:
   product-db-data:
+  order-db-data:
 
 networks:
   shopstream-network:
