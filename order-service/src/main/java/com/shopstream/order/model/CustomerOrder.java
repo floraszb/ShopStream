@@ -30,7 +30,7 @@ public class CustomerOrder {
     protected CustomerOrder() {}
 
     public CustomerOrder(BigDecimal totalAmount) {
-        this.status = OrderStatus.CREATED;
+        this.status = OrderStatus.PENDING;
         this.totalAmount = totalAmount;
         this.createdAt = LocalDateTime.now();
     }
@@ -42,6 +42,7 @@ public class CustomerOrder {
 
     public Long getId() { return id; }
     public OrderStatus getStatus() { return status; }
+    public void setStatus(OrderStatus status) { this.status = status; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public List<OrderItem> getItems() { return items; }

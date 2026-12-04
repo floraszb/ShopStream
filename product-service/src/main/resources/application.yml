@@ -4,11 +4,13 @@ server:
 spring:
   application:
     name: product-service
+
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mysql://localhost:3306/product_db?createDatabaseIfNotExist=true}
     username: ${SPRING_DATASOURCE_USERNAME:shopstream}
     password: ${SPRING_DATASOURCE_PASSWORD:shopstream123}
     driver-class-name: com.mysql.cj.jdbc.Driver
+
   jpa:
     hibernate:
       ddl-auto: update
@@ -16,8 +18,10 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
   jackson:
     default-property-inclusion: non_null
+
   kafka:
     bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
     producer:
@@ -25,6 +29,14 @@ spring:
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
       properties:
         spring.json.add.type.headers: true
+    consumer:
+      group-id: product-service
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: com.shopstream.events
+        spring.json.use.type.headers: true
 
 management:
   endpoints:
